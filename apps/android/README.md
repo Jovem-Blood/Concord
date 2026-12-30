@@ -19,10 +19,27 @@ SFU via `GET /v1/media/config`. As credenciais dos provedores ficam no servidor.
 4. A primeira tela recebida aparece acima do chat. Toque para ampliar e gire o
    celular para aproveitar a largura. Use **Sair** para encerrar a sessão.
 
-Mantenha o app em primeiro plano. Esta versão não transmite a tela do Android
-e não oferece serviço de chamada em segundo plano. O histórico e as credenciais
+Mantenha o app em primeiro plano durante chamadas de voz. A [V1 publicada](https://github.com/Jovem-Blood/Concord/releases/tag/v1.3.0)
+recebe a tela do desktop e não oferece serviço de chamada em segundo plano. O histórico e as credenciais
 de sessão ficam em memória. O APK de debug e a release usam o mesmo identificador
 e assinaturas diferentes. Desinstale o debug antes de trocar para a release.
+
+## Transmissão do Android em desenvolvimento
+
+O build de desenvolvimento posterior à V1 permite enviar vídeo pelo LiveKit
+ou Cloudflare. Entre em uma sala e toque em **Transmitir tela**. Selecione a
+tela inteira no diálogo do Android. Feche conteúdo sensível e silencie as
+notificações antes de começar. Use **Parar transmissão** ou o indicador do
+Android para encerrar. Cada nova captura pede autorização.
+
+Não há captura do áudio interno. O microfone tem controle próprio.
+A captura de um aplicativo isolado ainda é experimental. No emulador Android 17
+o sistema encerrou a projeção ao selecionar o próprio Concord.
+
+Para um teste em aparelho, abra a mesma sala no desktop. Confira se a tela
+aparece, troque para outro app, gire o aparelho e retorne. Pare pelo Concord,
+inicie outra vez e pare pelo sistema. Confirme que o desktop deixa de receber
+vídeo e que o chat permanece conectado. Repita com cada provedor.
 
 ## Compilar e testar
 

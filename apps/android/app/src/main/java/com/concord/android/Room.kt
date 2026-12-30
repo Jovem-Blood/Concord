@@ -1,6 +1,7 @@
 package com.concord.android
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import io.socket.client.Ack
@@ -61,6 +62,11 @@ class Room(
     var micBusy by mutableStateOf(false)
     var mediaReady by mutableStateOf(false)
     var mediaError by mutableStateOf(false)
+    var broadcasting by mutableStateOf(false)
+        private set
+    var shareBusy by mutableStateOf(false)
+        private set
+    private var captureId = 0
 
     private fun timeout() {
         if (deadline?.isActive == true) return
@@ -229,10 +235,39 @@ class Room(
         media = null
         screen = null
         mediaReady = false
+        captureId++
+        broadcasting = false
+        shareBusy = false
         micBusy = false
         muted = true
         mediaError = true
         voice()
+    }
+
+    fun startBroadcast(permission: Intent) {
+        if (!mediaReady || !connected || broadcasting || shareBusy) return
+        val id = ++captureId
+        shareBusy = true
+        operate {
+            broadcast(permission) {
+                scope.launch { if (id == captureId) this@Room.stopBroadcast() }
+            }
+            if (id == captureId) {
+                broadcasting = true
+                shareBusy = false
+            }
+        }
+    }
+
+    fun stopBroadcast() {
+        if (!broadcasting && !shareBusy) return
+        captureId++
+        shareBusy = true
+        operate {
+            this.stopBroadcast()
+            broadcasting = false
+            shareBusy = false
+        }
     }
 
     fun toggle() {

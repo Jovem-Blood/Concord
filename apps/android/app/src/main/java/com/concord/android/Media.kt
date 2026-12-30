@@ -1,6 +1,8 @@
 package com.concord.android
 
 import android.app.Application
+import android.content.Intent
+import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import io.livekit.android.LiveKit
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
@@ -32,6 +34,8 @@ interface Media {
     suspend fun connect()
     suspend fun subscribe(tracks: List<JSONObject>) {}
     suspend fun microphone(enabled: Boolean)
+    suspend fun broadcast(permission: Intent, stopped: () -> Unit)
+    suspend fun stopBroadcast()
     fun close()
 }
 
@@ -74,6 +78,15 @@ class LiveMedia(
 
     override suspend fun microphone(enabled: Boolean) {
         check(room.localParticipant.setMicrophoneEnabled(enabled))
+    }
+
+    override suspend fun broadcast(permission: Intent, stopped: () -> Unit) {
+        val params = ScreenCaptureParams(permission, onStop = stopped)
+        check(room.localParticipant.setScreenShareEnabled(true, params))
+    }
+
+    override suspend fun stopBroadcast() {
+        room.localParticipant.setScreenShareEnabled(false)
     }
 
     override fun close() {

@@ -1,6 +1,8 @@
 package com.concord.android
 
 import android.app.Application
+import android.content.Intent
+import android.media.projection.MediaProjection
 import android.media.AudioManager
 import io.livekit.android.LiveKit
 import kotlinx.coroutines.CompletableDeferred
@@ -54,7 +56,7 @@ private fun iceServer(value: JSONObject): IceServer {
 private data class Publication(val session: String, val name: String)
 
 class CloudMedia(
-    app: Application, private val api: Api, private val display: (Screen?) -> Unit,
+    private val app: Application, private val api: Api, private val display: (Screen?) -> Unit,
     failed: () -> Unit
 ) : Media {
     init { LiveKit.init(app) }
@@ -62,6 +64,7 @@ class CloudMedia(
     private val oldMode = audio.mode
     private val egl = EglBase.create()
     private val factory = PeerConnectionFactory.builder()
+        .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
         .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
         .createPeerConnectionFactory()
     private val observer = ObserverAdapter(failed)
@@ -70,6 +73,12 @@ class CloudMedia(
     private var mic: AudioTrack? = null
     private var screen: Screen? = null
     private val subscriptions = mutableMapOf<Publication, String>()
+    private val service = ProjectionBinding(app)
+    private var capturer: ScreenCapturerAndroid? = null
+    private var texture: SurfaceTextureHelper? = null
+    private var videoSource: VideoSource? = null
+    private var outgoing: VideoTrack? = null
+    private var screenMid: String? = null
 
     override suspend fun connect() {
         api.request("session", json())
@@ -115,14 +124,7 @@ class CloudMedia(
             source = input
             val track = factory.createAudioTrack(id, input)
             mic = track
-            val sender = peer.addTransceiver(track,
-                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
-            val offer = local(true)
-            val item = json("location" to "local", "mid" to checkNotNull(sender.mid),
-                "trackName" to id, "kind" to "audio", "source" to "microphone")
-            val response = api.request("tracks", json("sessionDescription" to offer, "tracks" to JSONArray().put(item)))
-            negotiate(response)
-            check(response.getJSONArray("tracks").objects().any { it.optString("trackName") == id && !it.has("errorCode") })
+            publish(track, "microphone")
         }
         // Native WebRTC returns false for a no-op. New audio tracks start enabled.
         mic?.let {
@@ -130,6 +132,67 @@ class CloudMedia(
             check(it.enabled() == enabled)
         }
         peer.setAudioRecording(enabled)
+    }
+
+    private suspend fun publish(track: MediaStreamTrack, source: String): String {
+        val sender = peer.addTransceiver(track,
+            RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+        val offer = local(true)
+        val mid = checkNotNull(sender.mid)
+        val item = json("location" to "local", "mid" to mid, "trackName" to track.id(),
+            "kind" to track.kind(), "source" to source)
+        val response = api.request("tracks", json("sessionDescription" to offer, "tracks" to JSONArray().put(item)))
+        negotiate(response)
+        check(response.getJSONArray("tracks").objects().any {
+            it.optString("trackName") == track.id() && !it.has("errorCode")
+        })
+        return mid
+    }
+
+    override suspend fun broadcast(permission: Intent, stopped: () -> Unit) {
+        service.start(stopped)
+        val capture = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
+            override fun onStop() = stopped()
+        })
+        val helper = checkNotNull(SurfaceTextureHelper.create("ConcordCapture", egl.eglBaseContext))
+        texture = helper
+        val source = factory.createVideoSource(true)
+        videoSource = source
+        capture.initialize(helper, app, source.capturerObserver)
+        capturer = capture
+        val size = app.resources.displayMetrics
+        val scale = minOf(1.0, 1280.0 / maxOf(size.widthPixels, size.heightPixels))
+        fun even(pixels: Int) = (pixels * scale / 2).toInt() * 2
+        capture.startCapture(even(size.widthPixels), even(size.heightPixels), 24)
+        val track = factory.createVideoTrack(UUID.randomUUID().toString(), source)
+        outgoing = track
+        screenMid = publish(track, "screen-video")
+    }
+
+    private fun releaseCapture() {
+        capturer?.let {
+            it.stopCapture()
+            it.dispose()
+        }
+        capturer = null
+        service.stop()
+        outgoing?.dispose()
+        outgoing = null
+        videoSource?.dispose()
+        videoSource = null
+        texture?.dispose()
+        texture = null
+    }
+
+    override suspend fun stopBroadcast() {
+        val mid = screenMid ?: return
+        screenMid = null
+        detachVideo()
+        peer.transceivers.firstOrNull { it.mid == mid }?.stopStandard()
+        releaseCapture()
+        negotiate(api.request("tracks/close", json("mids" to JSONArray().put(mid),
+            "sessionDescription" to local(true))))
+        attachVideo()
     }
 
     // WebRTC disposes old receiver wrappers on every getTransceivers call.
@@ -163,6 +226,10 @@ class CloudMedia(
                 subscriptions[key] = item.getString("mid")
             }
         }
+        attachVideo()
+    }
+
+    private fun attachVideo() {
         val video = peer.transceivers.firstNotNullOfOrNull {
             if (it.mid in subscriptions.values) it.receiver.track() as? VideoTrack else null
         }
@@ -174,6 +241,7 @@ class CloudMedia(
 
     override fun close() {
         detachVideo()
+        releaseCapture()
         if (::peer.isInitialized) peer.dispose()
         observer.transport?.dispose()
         mic?.dispose()

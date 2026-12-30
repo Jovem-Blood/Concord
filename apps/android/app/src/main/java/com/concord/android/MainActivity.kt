@@ -3,6 +3,9 @@ package com.concord.android
 import android.Manifest.permission.RECORD_AUDIO
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -86,6 +89,12 @@ private fun Join(model: RoomModel) {
 @Composable
 private fun Call(room: Room, leave: () -> Unit) {
     val context = LocalContext.current
+    val capture = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+        val permission = result.data
+        if (result.resultCode == Activity.RESULT_OK && permission != null) {
+            room.startBroadcast(permission)
+        }
+    }
     val permission = rememberLauncherForActivityResult(RequestPermission()) { allowed ->
         if (allowed && room.muted) room.toggle()
         if (!allowed) room.notice = "Permita o microfone para falar. Você ainda pode ouvir."
@@ -98,6 +107,17 @@ private fun Call(room: Room, leave: () -> Unit) {
         if (!expanded) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(room.target.code, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = {
+                    if (room.broadcasting) room.stopBroadcast()
+                    else capture.launch(context.getSystemService(MediaProjectionManager::class.java)
+                        .createScreenCaptureIntent())
+                }, enabled = room.mediaReady && !room.shareBusy && (room.connected || room.broadcasting)) {
+                    Text(when {
+                        room.shareBusy -> "Aguarde…"
+                        room.broadcasting -> "Parar transmissão"
+                        else -> "Transmitir tela"
+                    })
+                }
                 TextButton(onClick = leave) { Text("Sair", color = MaterialTheme.colorScheme.error) }
             }
             if (!room.connected) Text("Conectando à sala…")
