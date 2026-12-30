@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Android V1 brings native Kotlin and Jetpack Compose support for Android 8+.
+  Join desktop and web rooms by code or invitation, see participants, chat,
+  talk, mute your microphone and watch a desktop screen on LiveKit or Cloudflare.
+- Mobile screen broadcasting is not included in this first release.
+
 ## 1.2.2
 
 - Web and desktop clients send WebRTC statistics when a screen share opens or

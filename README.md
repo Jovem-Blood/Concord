@@ -194,7 +194,9 @@ CI runs type checks, tests, lint, web/server builds, and Docker builds on pushes
 to `main` and pull requests. Deployment to the self-hosted machine is manual.
 The download reflects the latest tagged release; `main` may include newer work.
 
-Desktop, web and API must use room protocol 5 for LiveKit media. Older clients receive an update-required response. See [release notes](CHANGELOG.md).
+Desktop, web, Android and API use room protocol 5. Older clients receive an update-required response. See [release notes](CHANGELOG.md).
+
+The [native Android client](apps/android/README.md) uses Kotlin and Jetpack Compose. With all four signing secrets configured, the same release includes a signed APK and its checksum.
 
 SemVer tags such as `v1.0.0` trigger `.github/workflows/release.yml`. The tag must match `apps/client/package.json` and point to a commit contained in `main`. The workflow verifies the project, builds Windows and Linux artifacts, generates SHA-256 checksums, and publishes a GitHub Release.
 

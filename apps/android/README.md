@@ -1,0 +1,91 @@
+# Concord para Android
+
+Cliente nativo em Kotlin e Jetpack Compose para Android 8.0 (API 26) ou superior.
+Usa o protocolo 5 de [packages/protocol](../../packages/protocol), a API do Concord e
+Socket.IO por WebSocket em `/v2/realtime`. A instalação escolhe LiveKit ou Cloudflare
+SFU via `GET /v1/media/config`. As credenciais dos provedores ficam no servidor.
+
+## Instalar e entrar
+
+1. Instale o APK de debug com `adb install -r app/build/outputs/apk/debug/app-debug.apk`
+   a partir de `apps/android`, ou abra o arquivo no celular.
+2. Informe o nome e cole o link completo de convite ou digite o código de 8 a 12
+   caracteres. Um convite como `https://servidor/ABCD2345` seleciona a origem do link.
+   Confira o endereço mostrado antes de entrar. Com código, toque no endereço para
+   trocar o servidor padrão `https://concord.opeixoto.com`.
+3. A sala abre com o microfone desligado. Toque em **Ativar microfone** para conceder
+   a permissão de áudio e falar. **Silenciar microfone** mantém a recepção de áudio.
+   Deslize a lista de participantes para ver os demais nomes.
+4. A primeira tela recebida aparece acima do chat. Toque para ampliar e gire o
+   celular para aproveitar a largura. Use **Sair** para encerrar a sessão.
+
+Mantenha o app em primeiro plano. Esta versão não transmite a tela do Android
+e não oferece serviço de chamada em segundo plano. O histórico e as credenciais
+de sessão ficam em memória. O APK de debug e a release usam o mesmo identificador
+e assinaturas diferentes. Desinstale o debug antes de trocar para a release.
+
+## Compilar e testar
+
+Use JDK 21, Android SDK Platform 37.0, Build Tools 37.0.0 e `ANDROID_HOME` ou
+`local.properties` com `sdk.dir`. Abra esta pasta no Android Studio ou execute
+os comandos nesta pasta. No Windows substitua `bash gradlew` por `.\gradlew.bat`.
+
+```sh
+bash gradlew assembleDebug testDebugUnitTest lintDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Para usar o servidor de desenvolvimento na máquina ligada ao celular,
+execute `adb reverse tcp:3001 tcp:3001` e use `http://127.0.0.1:3001` no app.
+A exceção de HTTP é exclusiva do debug e de 127.0.0.1. Para as demais instalações,
+use HTTPS, certificado confiável e WebSockets habilitados no proxy.
+
+### Interoperabilidade
+
+Após `pnpm install --frozen-lockfile` na raiz, execute em `apps/android` com Node 24:
+
+```sh
+node ../client/node_modules/vitest/vitest.mjs run --globals interop.test.mjs
+```
+
+O teste inicia a API em loopback e conecta o RoomSession do desktop ao cliente
+Kotlin na JVM. Exercita autorização, sincronização, presença, mensagens nos dois
+sentidos e estado de mudo. A mídia é simulada. Sem esse comando, o Gradle pula
+apenas o caso que depende do servidor de teste.
+
+Para validar mídia em aparelho, repita com cada provedor configurado no servidor.
+Entre no desktop, envie uma mensagem e entre pelo convite no celular. Confira o
+histórico, responda e valide os nomes nos dois clientes. Fale alternadamente,
+silencie e reative o celular, confirme que apenas a voz dele para durante o mudo.
+Compartilhe uma janela no desktop, amplie o vídeo no Android, gire a tela e encerre
+a transmissão. Confira se a voz continua. Saia, confira a remoção no desktop e
+entre novamente pelo código. Teste também a recusa da permissão de microfone.
+
+## APK assinado nas releases
+
+Configure estes quatro secrets do GitHub Actions no repositório.
+
+| Secret | Conteúdo |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Arquivo da keystore de produção codificado em Base64, sem quebras de linha |
+| `ANDROID_KEYSTORE_PASSWORD` | Senha da keystore |
+| `ANDROID_KEY_ALIAS` | Alias da chave privada |
+| `ANDROID_KEY_PASSWORD` | Senha da chave privada |
+
+Gere a chave uma vez fora do repositório, por exemplo com
+`keytool -genkeypair -keystore concord.jks -storetype JKS -alias concord -keyalg RSA -keysize 3072 -validity 10000`.
+Mantenha cópia segura para assinar atualizações. Para configurar o conteúdo do
+arquivo com GitHub CLI no Linux, use
+`base64 -w0 concord.jks | gh secret set ANDROID_KEYSTORE_BASE64`.
+Cadastre os demais com `gh secret set NOME` usando a entrada interativa.
+
+O [workflow existente](../../.github/workflows/release.yml) só executa no push
+de uma tag `v*.*.*` igual à versão de `apps/client/package.json` em um commit de
+`main`. O job Android compila o debug, executa testes e lint. Quando todos os
+secrets estão ausentes, a publicação segue apenas com desktop.
+Configuração parcial ou assinatura inválida interrompe a release. Com as quatro
+variáveis, o runner restaura a chave em arquivo temporário, usa a tag sem o
+`v` como `versionName` e `GITHUB_RUN_NUMBER` como `versionCode`, verifica a
+assinatura e inclui `Concord-<versão>-android.apk` no mesmo release e no
+`SHA256SUMS.txt`. Preserve a progressão do contador ao migrar o workflow.
+O APK de debug nunca é publicado.

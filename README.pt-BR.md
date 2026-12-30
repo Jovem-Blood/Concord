@@ -195,7 +195,9 @@ em pushes para `main` e pull requests. O deploy na máquina auto-hospedada é ma
 O download corresponde à última release com tag; a `main` pode conter trabalho
 mais recente.
 
-Desktop, web e API precisam usar o protocolo de sala 3, que adiciona respostas e reações autenticadas às mensagens. Clientes antigos recebem da API uma resposta exigindo atualização. Veja as [notas da versão](CHANGELOG.md) para mudanças e limitações conhecidas.
+Desktop, web, Android e API usam o protocolo de sala 5. Clientes antigos recebem da API uma resposta exigindo atualização. Veja as [notas da versão](CHANGELOG.md) para mudanças e limitações conhecidas.
+
+O [cliente Android nativo](apps/android/README.md) usa Kotlin e Jetpack Compose. Com os quatro secrets de assinatura configurados, a mesma release inclui o APK e seu checksum.
 
 Tags SemVer como `v1.0.0` executam `.github/workflows/release.yml`. A tag deve corresponder a `apps/client/package.json` e apontar para um commit presente em `main`. O workflow verifica o projeto, cria os artefatos de Windows e Linux, gera checksums SHA-256 e publica uma GitHub Release.
 
