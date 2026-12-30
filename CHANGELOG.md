@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0-rc.1
+
+- Android V1 RC1 can broadcast the phone screen to desktop and web rooms
+  through LiveKit or Cloudflare. Stop from Concord or Android's sharing indicator.
+- Screen video only. The microphone remains independent. Single-app capture
+  is experimental.
+
 ## 1.3.0
 
 - Android V1 brings native Kotlin and Jetpack Compose support for Android 8+.

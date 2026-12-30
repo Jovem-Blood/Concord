@@ -24,9 +24,9 @@ recebe a tela do desktop e não oferece serviço de chamada em segundo plano. O 
 de sessão ficam em memória. O APK de debug e a release usam o mesmo identificador
 e assinaturas diferentes. Desinstale o debug antes de trocar para a release.
 
-## Transmissão do Android em desenvolvimento
+## Transmissão do Android na RC1
 
-O build de desenvolvimento posterior à V1 permite enviar vídeo pelo LiveKit
+A [RC1 da V1](https://github.com/Jovem-Blood/Concord/releases/tag/v1.4.0-rc.1) permite enviar vídeo pelo LiveKit
 ou Cloudflare. Entre em uma sala e toque em **Transmitir tela**. Selecione a
 tela inteira no diálogo do Android. Feche conteúdo sensível e silencie as
 notificações antes de começar. Use **Parar transmissão** ou o indicador do
@@ -98,7 +98,8 @@ Cadastre os demais com `gh secret set NOME` usando a entrada interativa.
 
 O [workflow existente](../../.github/workflows/release.yml) só executa no push
 de uma tag `v*.*.*` igual à versão de `apps/client/package.json` em um commit de
-`main`. O job Android compila o debug, executa testes e lint. Quando todos os
+`main`. Tags com sufixo `-rc.N` geram pré-releases sem alterar a versão Latest.
+O job Android compila o debug, executa testes e lint. Quando todos os
 secrets estão ausentes, a publicação segue apenas com desktop.
 Configuração parcial ou assinatura inválida interrompe a release. Com as quatro
 variáveis, o runner restaura a chave em arquivo temporário, usa a tag sem o

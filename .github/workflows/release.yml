@@ -149,4 +149,8 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" release-assets/* --draft --generate-notes --verify-tag --title "Concord ${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
           fi
-          gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+          flags=(--draft=false)
+          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release edit "$GITHUB_REF_NAME" "${flags[@]}" --repo "$GITHUB_REPOSITORY"
