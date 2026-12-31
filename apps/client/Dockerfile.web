@@ -1,4 +1,4 @@
-FROM node:24.7.0-alpine AS build
+FROM node:24.24.0-alpine AS build
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 WORKDIR /app
 RUN corepack enable

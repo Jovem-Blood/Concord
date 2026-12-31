@@ -1,4 +1,4 @@
-FROM node:24.7.0-alpine AS build
+FROM node:24.24.0-alpine AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .npmrc ./
@@ -8,7 +8,7 @@ RUN pnpm install --frozen-lockfile --filter @concord/server...
 COPY apps/server apps/server
 RUN node node_modules/typescript/bin/tsc -p apps/server/tsconfig.json
 
-FROM node:24.7.0-alpine AS runtime
+FROM node:24.24.0-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN corepack enable
