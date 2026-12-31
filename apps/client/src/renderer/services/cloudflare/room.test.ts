@@ -26,7 +26,7 @@ class FakePeer extends EventTarget {
   onconnectionstatechange: (() => void) | null = null
   ontrack: ((event: { track: FakeTrack; transceiver: { mid: string } }) => void) | null = null
   localDescription: { toJSON: () => unknown } | null = null
-  transceivers: { mid: string; currentDirection: RTCRtpTransceiverDirection; sender: FakeSender; receiver: { track: FakeTrack }; stop: () => void }[] = []
+  transceivers: { mid: string; currentDirection: RTCRtpTransceiverDirection; sender: FakeSender; receiver: { track: FakeTrack; jitterBufferTarget?: number | null }; stop: () => void }[] = []
   constructor() { super(); FakePeer.instances.push(this) }
   addTransceiver(track: FakeTrack, init: RTCRtpTransceiverInit) {
     const sender = new FakeSender(track)
@@ -44,7 +44,7 @@ class FakePeer extends EventTarget {
       const incoming = JSON.parse(description.sdp) as { mid: string; kind: string }[]
       for (const item of incoming) {
         const track = new FakeTrack(item.kind, `remote-${item.mid}`)
-        const transceiver = { mid: item.mid, currentDirection: 'recvonly' as const, sender: new FakeSender(null), receiver: { track }, stop: vi.fn() }
+        const transceiver = { mid: item.mid, currentDirection: 'recvonly' as const, sender: new FakeSender(null), receiver: { track, jitterBufferTarget: null }, stop: vi.fn() }
         this.transceivers.push(transceiver)
         this.ontrack?.({ track, transceiver })
       }
@@ -120,16 +120,23 @@ function setup() {
 }
 
 describe('Cloudflare WebRTC room lifecycle', () => {
-  it('publishes one capped screen encoding with a motion policy and leaves audio unchanged', async () => {
+  it.each([
+    ['Chrome/152.0', '720p', 'maintain-resolution'],
+    ['Chrome/152.0 Electron/44.0', '720p', 'maintain-resolution'],
+    ['Chrome/152.0', '1080p', 'maintain-framerate'],
+    ['Firefox/150.0', '720p', 'maintain-framerate'],
+    ['CriOS/152.0 Mobile/15E148 Safari/604.1', '720p', 'maintain-framerate'],
+  ] as const)('publishes one screen encoding for %s at %s with %s', async (userAgent, resolution, preference) => {
     const { connect, service, stream } = setup()
+    vi.stubGlobal('navigator', { userAgent })
     await connect()
-    await service.publishScreen(stream().media, '720p')
+    await service.publishScreen(stream().media, resolution)
     const senders = FakePeer.instances[0]!.transceivers.map(t => t.sender)
     const video = senders.find(s => s.track?.kind === 'video')!
     expect(video.track!.contentHint).toBe('motion')
-    expect(video.parameters.degradationPreference).toBe('maintain-framerate')
+    expect(video.parameters.degradationPreference).toBe(preference)
     expect(video.parameters.encodings).toEqual([
-      { maxBitrate: 2_000_000, maxFramerate: 30 },
+      { maxBitrate: resolution === '720p' ? 2_000_000 : 5_000_000, maxFramerate: 30 },
     ])
     expect(senders.find(s => s.track?.kind === 'audio')!.setParameters).not.toHaveBeenCalled()
   })
@@ -579,6 +586,42 @@ describe('Cloudflare WebRTC room lifecycle', () => {
     expect(FakePeer.instances).toHaveLength(1)
     expect(microphone.readyState).toBe('live')
     expect(snapshots[snapshots.length - 1]!.shares).toEqual([])
+  })
+  it('buffers only the chosen screen, follows a replacement receiver and restores the default on demand', async () => {
+    const { connect, presence, snapshots, update, calls } = setup()
+    await connect()
+    const source = { sessionId: 's1', participantIdentity: 'owner', participantName: 'Owner' }
+    presence.tracks.push(
+      { ...source, trackName: 'v', kind: 'video', source: 'screen-video' },
+      { ...source, trackName: 'a', kind: 'audio', source: 'screen-audio' },
+      { ...source, trackName: 'm', kind: 'audio', source: 'microphone' },
+      { ...source, sessionId: 's2', participantIdentity: 'other', trackName: 'v2', kind: 'video', source: 'screen-video' },
+    )
+    await update()
+    const snapshot = () => snapshots[snapshots.length - 1]!
+    const share = () => snapshot().shares.find(s => s.key === 'owner:s1')!
+    const receiver = (track: MediaStreamTrack) => FakePeer.instances[0]!.transceivers.find(t => t.receiver.track.id === track.id)!.receiver
+    const other = receiver(snapshot().shares.find(s => s.key === 'other:s2')!.videoTrack!)
+    const voice = receiver(snapshot().remoteVoiceTracks[0]!.track)
+    const video = receiver(share().videoTrack!)
+    const audio = receiver(share().audioTrack!)
+    const callCount = calls.length
+    expect(share().playbackBuffer?.enabled).toBe(false)
+    share().playbackBuffer!.setEnabled(true)
+    expect(share().playbackBuffer?.enabled).toBe(true)
+    expect([video, audio, other, voice].map(r => r.jitterBufferTarget)).toEqual([180, 180, null, null])
+    expect(calls).toHaveLength(callCount)
+    video.track.stop()
+    video.track.onended?.()
+    await vi.advanceTimersByTimeAsync(3_000)
+    const replacement = receiver(share().videoTrack!)
+    expect(replacement).not.toBe(video)
+    expect(replacement.jitterBufferTarget).toBe(180)
+    share().playbackBuffer!.setEnabled(false)
+    expect([replacement, audio].map(r => r.jitterBufferTarget)).toEqual([null, null])
+    delete replacement.jitterBufferTarget
+    await update()
+    expect(share().playbackBuffer).toBeUndefined()
   })
   it('resubscribes an ended receiver without interrupting screen audio or republishing the microphone', async () => {
     const { connect, service, presence, snapshots, update, calls } = setup()

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0-rc.1
+## 1.4.0
 
 - Android V1 RC1 can broadcast the phone screen to desktop and web rooms
   through LiveKit or Cloudflare. Stop from Concord or Android's sharing indicator.

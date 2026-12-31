@@ -7,18 +7,21 @@ import android.os.IBinder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 
-// Bound only for the duration of a Cloudflare projection. LiveKit manages its own service.
-class ProjectionService : Service() {
+class ProjectionService : CaptureService(21, "projection", "Transmissão de tela", "Concord está transmitindo sua tela")
+class MicrophoneService : CaptureService(22, "voice", "Voz da sala", "Microfone ativo no Concord")
+
+abstract class CaptureService(
+    private val id: Int, private val channel: String, private val label: String, private val title: String
+) : Service() {
     override fun onBind(intent: Intent): IBinder {
-        val channel = "projection"
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(channel, "Transmissão de tela", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(channel, label, NotificationManager.IMPORTANCE_LOW)
         )
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE)
-        startForeground(21, Notification.Builder(this, channel)
-            .setContentTitle("Concord está transmitindo sua tela")
+        startForeground(id, Notification.Builder(this, channel)
+            .setContentTitle(title)
             .setContentText("Toque para voltar à sala")
             .setContentIntent(open)
             .setOngoing(true)
@@ -33,7 +36,7 @@ class ProjectionService : Service() {
     }
 }
 
-internal class ProjectionBinding(private val app: Application) {
+internal class CaptureBinding(private val app: Application, private val service: Class<out CaptureService>) {
     private var connection: ServiceConnection? = null
 
     suspend fun start(stopped: () -> Unit) {
@@ -44,7 +47,7 @@ internal class ProjectionBinding(private val app: Application) {
             }
             override fun onServiceDisconnected(name: ComponentName) = stopped()
         }
-        check(app.bindService(Intent(app, ProjectionService::class.java), binding, Context.BIND_AUTO_CREATE))
+        check(app.bindService(Intent(app, service), binding, Context.BIND_AUTO_CREATE))
         connection = binding
         withTimeout(5000) { ready.await() }
     }

@@ -13,6 +13,7 @@ export type RemoteShareView = {
   videoTrack?: MediaStreamTrack
   livekitVideo?: RemoteVideoTrack
   audioTrack?: MediaStreamTrack
+  playbackBuffer?: { enabled: boolean; setEnabled: (enabled: boolean) => void }
 }
 export type RoomSnapshot = { participants: ParticipantView[]; shares: RemoteShareView[]; remoteVoiceTracks: RemoteVoiceTrack[] }
 export type PublishedTrack = {

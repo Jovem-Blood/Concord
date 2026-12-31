@@ -92,3 +92,13 @@ descartes, congelamentos e pacotes perdidos tiveram variação zero. Em uma exec
 curta separada, ambos os perfis ainda entregavam 480×270 ao fim de 2 s de medição
 com `qualityLimitationReason=bandwidth`. Captura de jogo, SFU e redes entre máquinas
 ficam para o teste acima.
+
+Em outra sala, três clientes Electron isolados na mesma máquina passaram pelo
+SFU Cloudflare real. Um publicou movimento a 720p e um tom como áudio da tela.
+Em 90 s, os dois receptores acumularam 0,19 s e 6,18 s de congelamento de vídeo.
+Em outra rodada de 60 s, um deles ficou cerca de 2 s sem avançar o contador
+de quadros decodificados e enviou 25 NACKs de vídeo no intervalo completo.
+O outro enviou zero. Um medidor na trilha de áudio decodificada, calibrado com
+700 ms de silêncio intencional antes da rodada, detectou o tom nos dois receptores
+durante toda a medição. A interrupção simultânea de som e imagem relatada em
+gameplay entre máquinas continua sem reprodução confirmada.

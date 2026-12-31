@@ -3,7 +3,7 @@
 const trackNumbers = ['timestamp', 'bytesReceived', 'bytesSent', 'packetsLost', 'packetsSent',
   'packetsReceived', 'fractionLost', 'roundTripTime', 'jitter', 'framesReceived', 'framesDecoded',
   'framesEncoded', 'framesDropped', 'framesPerSecond', 'frameWidth', 'frameHeight', 'freezeCount',
-  'totalFreezesDuration', 'totalEncodeTime', 'totalDecodeTime', 'totalAudioEnergy', 'width', 'height', 'frames']
+  'totalFreezesDuration', 'totalEncodeTime', 'totalDecodeTime', 'totalAudioEnergy', 'requestedJitterBufferMs', 'width', 'height', 'frames']
 const transportNumbers = ['currentRoundTripTime', 'availableOutgoingBitrate', 'bytesSent', 'bytesReceived']
 const eventNames = ['queue.wait', 'peer.dispose', 'screen.publish', 'microphone.publish', 'media.prepare',
   'media.subscribe', 'media.recover', 'signal.ice-servers', 'signal.session', 'signal.media/prepare',

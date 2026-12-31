@@ -77,6 +77,7 @@ describe('Cloudflare room signaling', () => {
     const url = '/v1/media-diagnostics'
     const payload = { provider: 'cloudflare', capturedAt: 1234, trigger: 'share-change', tracks: [
       { type: 'outbound-rtp', kind: 'video', mid: '2', frameHeight: 720, qualityLimitationReason: 'bandwidth', trackIdentifier: 'sensitive' },
+      { type: 'inbound-rtp', kind: 'video', mid: '3', requestedJitterBufferMs: 180 },
     ], transport: { currentRoundTripTime: 0.02, address: 'sensitive' }, room: 'sensitive', events: [{ name: 'sensitive', at: 10 }] }
     expect((await app.inject({ method: 'POST', url, payload })).statusCode).toBe(401)
     const { headers, data, socket } = await join()
@@ -87,7 +88,10 @@ describe('Cloudflare room signaling', () => {
     expect((await app.inject({ method: 'POST', url, headers: { ...headers, 'user-agent': 'Firefox/150.0 sensitive' }, payload })).statusCode).toBe(204)
     const stored = await readFile(path, 'utf8')
     expect(JSON.parse(stored)).toEqual({ receivedAt: expect.any(Number), room: sync.value.conversation, participant: data.identity, browser: 'firefox',
-      sample: { provider: 'cloudflare', capturedAt: 1234, trigger: 'share-change', tracks: [{ type: 'outbound-rtp', kind: 'video', mid: '2', frameHeight: 720, qualityLimitationReason: 'bandwidth' }],
+      sample: { provider: 'cloudflare', capturedAt: 1234, trigger: 'share-change', tracks: [
+        { type: 'outbound-rtp', kind: 'video', mid: '2', frameHeight: 720, qualityLimitationReason: 'bandwidth' },
+        { type: 'inbound-rtp', kind: 'video', mid: '3', requestedJitterBufferMs: 180 },
+      ],
         transport: { currentRoundTripTime: 0.02 }, events: [] } })
     expect(stored).not.toContain('sensitive')
     await app.inject('/health')

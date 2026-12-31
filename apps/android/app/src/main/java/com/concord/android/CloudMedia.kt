@@ -3,8 +3,10 @@ package com.concord.android
 import android.app.Application
 import android.content.Intent
 import android.media.projection.MediaProjection
-import android.media.AudioManager
-import io.livekit.android.LiveKit
+import android.content.ComponentCallbacks
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -55,15 +57,19 @@ private fun iceServer(value: JSONObject): IceServer {
 
 private data class Publication(val session: String, val name: String)
 
-class CloudMedia(
+internal fun captureSize(width: Int, height: Int): Pair<Int, Int> {
+    val scale = minOf(1.0, 1280.0 / maxOf(width, height))
+    fun even(pixels: Int) = ((pixels * scale / 2).toInt() * 2).coerceAtLeast(2)
+    return even(width) to even(height)
+}
+
+internal class CloudMedia(
     private val app: Application, private val api: Api, private val display: (Screen?) -> Unit,
-    failed: () -> Unit
+    failed: () -> Unit, devices: CallAudio
 ) : Media {
-    init { LiveKit.init(app) }
-    private val audio = app.getSystemService(AudioManager::class.java)
-    private val oldMode = audio.mode
     private val egl = EglBase.create()
     private val factory = PeerConnectionFactory.builder()
+        .setAudioDeviceModule(devices.module)
         .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
         .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
         .createPeerConnectionFactory()
@@ -73,7 +79,7 @@ class CloudMedia(
     private var mic: AudioTrack? = null
     private var screen: Screen? = null
     private val subscriptions = mutableMapOf<Publication, String>()
-    private val service = ProjectionBinding(app)
+    private val service = CaptureBinding(app, ProjectionService::class.java)
     private var capturer: ScreenCapturerAndroid? = null
     private var texture: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
@@ -87,8 +93,8 @@ class CloudMedia(
             bundlePolicy = BundlePolicy.MAXBUNDLE
             sdpSemantics = SdpSemantics.UNIFIED_PLAN
         }
-        audio.mode = AudioManager.MODE_IN_COMMUNICATION
         peer = checkNotNull(factory.createPeerConnection(config, observer))
+        peer.setAudioRecording(false)
         negotiate(api.request("media/prepare", json()))
         withTimeout(18000) {
             while (peer.connectionState() != PeerConnectionState.CONNECTED) delay(100)
@@ -118,6 +124,7 @@ class CloudMedia(
     }
 
     override suspend fun microphone(enabled: Boolean) {
+        peer.setAudioRecording(enabled)
         if (mic == null && enabled) {
             val id = UUID.randomUUID().toString()
             val input = factory.createAudioSource(MediaConstraints())
@@ -131,7 +138,6 @@ class CloudMedia(
             if (it.enabled() != enabled) it.setEnabled(enabled)
             check(it.enabled() == enabled)
         }
-        peer.setAudioRecording(enabled)
     }
 
     private suspend fun publish(track: MediaStreamTrack, source: String): String {
@@ -149,10 +155,25 @@ class CloudMedia(
         return mid
     }
 
+    private var rotationListener: ComponentCallbacks? = null
+
     override suspend fun broadcast(permission: Intent, stopped: () -> Unit) {
         service.start(stopped)
-        val capture = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
+        val main = Handler(Looper.getMainLooper())
+        var current = captureSize(app.resources.displayMetrics.widthPixels, app.resources.displayMetrics.heightPixels)
+        lateinit var capture: ScreenCapturerAndroid
+        fun resize(width: Int, height: Int) {
+            if (capturer !== capture || width <= 0 || height <= 0) return
+            val next = captureSize(width, height)
+            if (next == current) return
+            capture.changeCaptureFormat(next.first, next.second, 24)
+            current = next
+        }
+        capture = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
             override fun onStop() = stopped()
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                main.post { resize(width, height) }
+            }
         })
         val helper = checkNotNull(SurfaceTextureHelper.create("ConcordCapture", egl.eglBaseContext))
         texture = helper
@@ -160,16 +181,24 @@ class CloudMedia(
         videoSource = source
         capture.initialize(helper, app, source.capturerObserver)
         capturer = capture
-        val size = app.resources.displayMetrics
-        val scale = minOf(1.0, 1280.0 / maxOf(size.widthPixels, size.heightPixels))
-        fun even(pixels: Int) = (pixels * scale / 2).toInt() * 2
-        capture.startCapture(even(size.widthPixels), even(size.heightPixels), 24)
+        capture.startCapture(current.first, current.second, 24)
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            rotationListener = object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) {
+                    val metrics = app.resources.displayMetrics
+                    resize(metrics.widthPixels, metrics.heightPixels)
+                }
+                override fun onLowMemory() {}
+            }.also(app::registerComponentCallbacks)
+        }
         val track = factory.createVideoTrack(UUID.randomUUID().toString(), source)
         outgoing = track
         screenMid = publish(track, "screen-video")
     }
 
     private fun releaseCapture() {
+        rotationListener?.let(app::unregisterComponentCallbacks)
+        rotationListener = null
         capturer?.let {
             it.stopCapture()
             it.dispose()
@@ -248,6 +277,5 @@ class CloudMedia(
         source?.dispose()
         factory.dispose()
         egl.release()
-        audio.mode = oldMode
     }
 }

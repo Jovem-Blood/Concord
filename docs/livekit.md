@@ -23,6 +23,12 @@ chosen SFU. LiveKit Cloud does not require home port forwarding.
 
 Both backends now publish ONE video encoding per screen, with the selected
 720p/1080p capture ceiling and 30 fps cap (2/5 Mbps respective bitrate ceilings).
+When publishing 720p through Cloudflare, Chromium-based clients ask the encoder
+to preserve resolution. Under load, the browser can deliver fewer frames per second.
+On a Cloudflare screen share, viewers with a compatible browser can open the
+screen's context menu and select **Suavizar reprodução** to request a 180 ms
+playout buffer for that screen's video and system audio. Turning it off restores
+the browser's automatic buffer. The setting lasts for that share in the viewer's session.
 Cloudflare uses one encoding without RIDs. LiveKit uses VP8 with simulcast,
 adaptiveStream and Dynacast disabled. No tile-driven layer selection or quality
 update endpoint remains. Browser congestion control can still reduce quality;

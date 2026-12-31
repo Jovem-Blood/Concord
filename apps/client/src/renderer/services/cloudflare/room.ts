@@ -6,11 +6,17 @@ import { logClient, startClientOperation, traceClientOperation, type ClientOpera
 import type { ClientOperationName } from '@concord/protocol'
 import { waitForIceGathering } from './ice'
 import { MediaDiagnostics } from './diagnostics'
-import { screenEncodings } from './quality'
+import { screenDegradationPreference, screenEncodings } from './quality'
 
 type ConnectionState = 'connected' | 'reconnecting' | 'disconnected'
 type Subscription = { source: PublishedTrack; transceiver: RTCRtpTransceiver }
 const trackKey = (track: PublishedTrack) => `${track.sessionId}:${track.trackName}`
+const remoteShareKey = (track: PublishedTrack) => `${track.participantIdentity}:${track.sessionId}`
+const SCREEN_PLAYOUT_TARGET_MS = 180
+
+function setScreenBuffer(receiver: RTCRtpReceiver, enabled: boolean): void {
+  if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = enabled ? SCREEN_PLAYOUT_TARGET_MS : null
+}
 
 function receivingTrack({ transceiver }: Subscription): MediaStreamTrack | undefined {
   const { currentDirection, receiver } = transceiver
@@ -52,6 +58,7 @@ export class CloudflareRoomService {
   private failures = 0
   private connectionState: ConnectionState | null = null
   private pausedShares = new Set<string>()
+  private bufferedShares = new Set<string>()
   private iceServers: RTCIceServer[] = ICE_SERVERS
   private operation?: ClientOperation
 
@@ -112,6 +119,15 @@ export class CloudflareRoomService {
   resumeShare(shareKey: string): Promise<void> {
     this.pausedShares.delete(shareKey)
     return this.enqueue(() => this.synchronize())
+  }
+
+  private setShareBuffer(key: string, enabled: boolean): void {
+    if (enabled) this.bufferedShares.add(key)
+    else this.bufferedShares.delete(key)
+    for (const { source, transceiver } of this.subscriptions.values()) {
+      if (source.source !== 'microphone' && remoteShareKey(source) === key) setScreenBuffer(transceiver.receiver, enabled)
+    }
+    this.emitSnapshot()
   }
   async connect(credentials: JoinResponse): Promise<void> {
     await this.disconnect()
@@ -342,7 +358,7 @@ export class CloudflareRoomService {
         // here so native capture, browser capture and the audit use the same hint.
         track.contentHint = 'motion'
         const parameters = transceiver.sender.getParameters()
-        parameters.degradationPreference = 'maintain-framerate'
+        parameters.degradationPreference = screenDegradationPreference(this.resolution, navigator.userAgent)
         await transceiver.sender.setParameters(parameters)
       }
       // Prefer Opus for speech without rewriting negotiated SDP.
@@ -427,7 +443,7 @@ export class CloudflareRoomService {
     // Warm the transport as soon as room signaling is ready, even for a muted viewer.
     await this.ensurePeer()
     const wanted = this.presence.tracks.filter((t) => t.participantIdentity !== this.credentials!.identity &&
-      (t.source === 'microphone' || !this.pausedShares.has(`${t.participantIdentity}:${t.sessionId}`)))
+      (t.source === 'microphone' || !this.pausedShares.has(remoteShareKey(t))))
     const keys = new Set(wanted.map(trackKey))
     // Retire withdrawn or unusable receivers. Still-advertised tracks are pulled again below.
     const removed = [...this.subscriptions.values()].filter(subscription =>
@@ -454,6 +470,7 @@ export class CloudflareRoomService {
             const transceiver = transceivers.find(t => t.mid === track.mid)
             if (!transceiver || transceiver.receiver.track.kind !== source.kind) throw new Error('Subscription MID does not match the negotiated receiver')
             this.subscriptions.set(trackKey(source), { source, transceiver })
+            if (source.source !== 'microphone' && this.bufferedShares.has(remoteShareKey(source))) setScreenBuffer(transceiver.receiver, true)
           }
         } catch (error) {
           const refusedBeforeOffer = !receivedResponse && error instanceof SignalingError && [403, 409, 429].includes(error.status)
@@ -478,7 +495,7 @@ export class CloudflareRoomService {
     return this.enqueue(async () => {
       const removed = [...this.subscriptions.values()].filter(subscription =>
         subscription.source.source !== 'microphone' &&
-        `${subscription.source.participantIdentity}:${subscription.source.sessionId}` === shareKey)
+        remoteShareKey(subscription.source) === shareKey)
       await this.closeSubscriptions(removed)
     })
   }
@@ -576,7 +593,7 @@ export class CloudflareRoomService {
     const remoteVoiceTracks: RemoteVoiceTrack[] = []
     for (const source of this.presence.tracks) {
       if (source.participantIdentity === this.credentials?.identity || source.source === 'microphone') continue
-      const key = `${source.participantIdentity}:${source.sessionId}`
+      const key = remoteShareKey(source)
       if (!shares.has(key)) shares.set(key, {
         key, participantIdentity: source.participantIdentity, participantName: source.participantName,
         streamName: source.sessionId,
@@ -592,15 +609,20 @@ export class CloudflareRoomService {
           participantName: source.participantName, track })
         continue
       }
-      const key = `${source.participantIdentity}:${source.sessionId}`
+      const key = remoteShareKey(source)
       const share = shares.get(key) ?? {
         key, participantIdentity: source.participantIdentity, participantName: source.participantName,
         streamName: source.sessionId,
       }
-      if (source.source === 'screen-video') share.videoTrack = track
-      else if (source.source === 'screen-audio') share.audioTrack = track
+      if (source.source === 'screen-video') {
+        share.videoTrack = track
+        if ('jitterBufferTarget' in subscription.transceiver.receiver) {
+          share.playbackBuffer = { enabled: this.bufferedShares.has(key), setEnabled: enabled => this.setShareBuffer(key, enabled) }
+        }
+      } else if (source.source === 'screen-audio') share.audioTrack = track
       shares.set(key, share)
     }
+    for (const key of this.bufferedShares) if (!shares.has(key)) this.bufferedShares.delete(key)
     this.snapshotListener?.({
       participants: this.presence.participants.map((p) => ({ ...p, voice: p.voice ?? { available: false }, isLocal: p.identity === this.credentials?.identity })),
       shares: [...shares.values()],

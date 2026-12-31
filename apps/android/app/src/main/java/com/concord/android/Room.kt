@@ -47,8 +47,11 @@ class Room(
     private var conversation = ""
     private var deadline: Job? = null
     private var renewal: Job? = null
+    internal var audio by mutableStateOf<CallAudio?>(null)
+        private set
     private var media: Media? = null
     private var mediaScope: CoroutineScope? = null
+    private val voiceService = CaptureBinding(app, MicrophoneService::class.java)
     private val negotiation = Mutex()
     private var tracks = emptyList<JSONObject>()
     var connected by mutableStateOf(false)
@@ -200,9 +203,13 @@ class Room(
             try {
                 val failed = { child.launch { failMedia() }; Unit }
                 val display: (Screen?) -> Unit = { screen = it }
-                val provider = when (api.request("media/config").getString("provider")) {
-                    "livekit" -> LiveMedia(app, api, child, display, failed)
-                    "cloudflare" -> CloudMedia(app, api, display, failed)
+                val kind = api.request("media/config").getString("provider")
+                io.livekit.android.LiveKit.init(app)
+                val devices = CallAudio(app)
+                audio = devices
+                val provider = when (kind) {
+                    "livekit" -> LiveMedia(app, api, child, display, failed, devices)
+                    "cloudflare" -> CloudMedia(app, api, display, failed, devices)
                     else -> error("Unsupported provider")
                 }
                 media = provider
@@ -230,9 +237,13 @@ class Room(
             val site = error.stackTrace.firstOrNull { it.className.startsWith("com.concord.android") }
             android.util.Log.w("ConcordMedia", "${error.javaClass.simpleName} at $site")
         }
+        if (micBusy) notice = "Falha ao alterar o microfone. Verifique a permissão e tente novamente."
         mediaScope?.cancel()
+        voiceService.stop()
         media?.close()
         media = null
+        audio?.close()
+        audio = null
         screen = null
         mediaReady = false
         captureId++
@@ -271,11 +282,16 @@ class Room(
     }
 
     fun toggle() {
-        if (!mediaReady || micBusy) return
+        if (!mediaReady || micBusy || (muted && !connected)) return
+        notice = ""
+        audio?.refresh()
         micBusy = true
         operate {
-            microphone(muted)
-            muted = !muted
+            val enable = muted
+            if (enable) voiceService.start { mediaScope?.launch { failMedia() } }
+            microphone(enable)
+            if (!enable) voiceService.stop()
+            muted = !enable
             micBusy = false
             voice()
         }
@@ -283,11 +299,14 @@ class Room(
 
     fun close() {
         scope.cancel()
+        voiceService.stop()
         if (::signal.isInitialized) {
             socket.off()
             socket.disconnect()
         }
         media?.close()
+        audio?.close()
+        audio = null
         if (api.token.isNotEmpty()) {
             CoroutineScope(Dispatchers.IO).launch { runCatching { api.request("leave", json()) } }
         }

@@ -45,8 +45,18 @@ export class MediaDiagnostics {
     if (this.events.length > 120) this.events.shift()
   }
   async snapshot(pc: RTCPeerConnection | null) {
+    const bufferTargets = new Map<string, number>()
+    for (const { mid, receiver } of pc?.getTransceivers() ?? []) {
+      if (mid !== null && typeof receiver.jitterBufferTarget === 'number') bufferTargets.set(mid, receiver.jitterBufferTarget)
+    }
     const stats = pc && pc.connectionState !== 'closed' ? await pc.getStats() : undefined
+    const summary = summarizeRtcStats(stats)
+    for (const track of summary.tracks) {
+      if (track.type !== 'inbound-rtp' || typeof track.mid !== 'string') continue
+      const target = bufferTargets.get(track.mid)
+      if (target !== undefined) track.requestedJitterBufferMs = target
+    }
     return { provider: 'cloudflare', capturedAt: Date.now(), connection: pc?.connectionState ?? 'absent', signaling: pc?.signalingState ?? 'absent',
-      ...summarizeRtcStats(stats), events: this.events.map((event) => ({ ...event })) }
+      ...summary, events: this.events.map((event) => ({ ...event })) }
   }
 }

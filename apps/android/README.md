@@ -9,27 +9,33 @@ SFU via `GET /v1/media/config`. As credenciais dos provedores ficam no servidor.
 
 1. Instale o APK de debug com `adb install -r app/build/outputs/apk/debug/app-debug.apk`
    a partir de `apps/android`, ou abra o arquivo no celular.
-2. Informe o nome e cole o link completo de convite ou digite o código de 8 a 12
+2. O último nome usado fica salvo no aparelho e pode ser alterado. Informe o nome e cole o link completo de convite ou digite o código de 8 a 12
    caracteres. Um convite como `https://servidor/ABCD2345` seleciona a origem do link.
    Confira o endereço mostrado antes de entrar. Com código, toque no endereço para
    trocar o servidor padrão `https://concord.opeixoto.com`.
 3. A sala abre com o microfone desligado. Toque em **Ativar microfone** para conceder
    a permissão de áudio e falar. **Silenciar microfone** mantém a recepção de áudio.
    Deslize a lista de participantes para ver os demais nomes.
-4. A primeira tela recebida aparece acima do chat. Toque para ampliar e gire o
-   celular para aproveitar a largura. Use **Sair** para encerrar a sessão.
+4. Em **Áudio**, escolha a saída e o microfone. O automático prioriza fones de chamada.
+   A lista depende do Android. Em alguns aparelhos, o Bluetooth vincula entrada e saída.
+   No Android anterior ao 12, o sistema controla a seleção entre dispositivos do mesmo tipo.
+5. Toque no vídeo para entrar em tela cheia em paisagem. Toque para exibir os controles.
+   **Preencher** ocupa a tela com recorte e **Ajustar** restaura o quadro completo.
+   Use dois dedos para ampliar, arraste para mover e toque duas vezes para alternar o zoom.
+   Use **Voltar** para voltar ao chat e **Sair** para encerrar a sessão.
 
-Mantenha o app em primeiro plano durante chamadas de voz. A [V1 publicada](https://github.com/Jovem-Blood/Concord/releases/tag/v1.3.0)
+O microfone ativo usa um serviço em primeiro plano para continuar durante a troca
+de aplicativo. Silencie ou saia da sala para interromper a captura. A [V1 publicada](https://github.com/Jovem-Blood/Concord/releases/tag/v1.3.0)
 recebe a tela do desktop e não oferece serviço de chamada em segundo plano. O histórico e as credenciais
 de sessão ficam em memória. O APK de debug e a release usam o mesmo identificador
 e assinaturas diferentes. Desinstale o debug antes de trocar para a release.
 
 ## Transmissão do Android na RC1
 
-A [RC1 da V1](https://github.com/Jovem-Blood/Concord/releases/tag/v1.4.0-rc.1) permite enviar vídeo pelo LiveKit
-ou Cloudflare. Entre em uma sala e toque em **Transmitir tela**. Selecione a
+A versão 1.4.0 permite enviar vídeo pelo LiveKit
+ou Cloudflare. Entre em uma sala e toque em **Transmitir**. Selecione a
 tela inteira no diálogo do Android. Feche conteúdo sensível e silencie as
-notificações antes de começar. Use **Parar transmissão** ou o indicador do
+notificações antes de começar. Use **Parar** ou o indicador do
 Android para encerrar. Cada nova captura pede autorização.
 
 Não há captura do áudio interno. O microfone tem controle próprio.

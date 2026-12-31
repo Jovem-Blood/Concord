@@ -69,6 +69,8 @@ const roomState = ref<RoomState>('idle')
 const shareState = ref<ShareState>('idle')
 const participants = ref<ParticipantView[]>([])
 const shares = shallowRef<RemoteShareView[]>([])
+const targetPlaybackBuffer = computed(() => audioTarget.value?.kind === 'share'
+  ? shares.value.find(share => share.key === audioTarget.value?.key)?.playbackBuffer : undefined)
 const localStream = ref<MediaStream | null>(null)
 const localPreview = ref<HTMLVideoElement | null>(null)
 const errorMessage = ref('')
@@ -592,7 +594,14 @@ onMounted(() => {
             :mute-label="audioTarget?.kind === 'local' ? 'Silenciar microfone' : 'Silenciar para mim'"
             :disabled="audioTarget?.kind === 'local' && (voiceControls.busy.value || (roomState !== 'connected' && !voiceControls.voice.value.joined))"
             @volume="setTargetVolume" @toggle="toggleTargetMute"
-          />
+          >
+            <template #options>
+              <label v-if="targetPlaybackBuffer" class="audio-menu-toggle" title="Acrescenta um pequeno atraso ao som e à imagem desta tela para absorver variações da rede.">
+                <span>Suavizar reprodução</span>
+                <span class="switch"><input type="checkbox" :checked="targetPlaybackBuffer.enabled" @change="targetPlaybackBuffer.setEnabled(($event.target as HTMLInputElement).checked)"><span /></span>
+              </label>
+            </template>
+          </AudioMenu>
 
           <div v-if="participants.length === 0 && shares.length === 0 && !localStream" class="empty-stage">
             <p class="eyebrow">Nenhuma transmissão</p>
