@@ -14,10 +14,29 @@
             android:foregroundServiceType="microphone" android:stopWithTask="true"/>
         <service android:name=".ProjectionService" android:exported="false"
             android:foregroundServiceType="mediaProjection" android:stopWithTask="true"/>
-        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:launchMode="singleTask" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="concord.opeixoto.com"/>
+                <data android:pathPattern="/........"/>
+                <data android:pathPattern="/........."/>
+                <data android:pathPattern="/.........."/>
+                <data android:pathPattern="/..........."/>
+                <data android:pathPattern="/............"/>
+                <data android:pathPattern="/............/"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="concord"/>
             </intent-filter>
         </activity>
     </application>

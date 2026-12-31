@@ -1,4 +1,5 @@
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { invitationFromArgs } from '../shared/invite'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hasPendingCaptureSelection, registerCaptureHandlers } from './capture'
@@ -53,6 +54,7 @@ function createMainWindow(): void {
     },
   })
 
+  mainWindow.webContents.on('did-start-loading', () => { listening = false })
   const appSession = mainWindow.webContents.session
   disposeCaptureHandlers = registerCaptureHandlers(mainWindow, appSession)
   disposeClipboardHandlers = registerClipboardHandlers(mainWindow)
@@ -109,7 +111,44 @@ function createMainWindow(): void {
   }
 }
 
-void app.whenReady().then(() => {
+let pendingInvite = invitationFromArgs(process.argv.slice(1))
+let listening = false
+
+function deliverInvite(): void {
+  if (!mainWindow || !listening || !pendingInvite) return
+  mainWindow.webContents.send('invite:open', pendingInvite)
+  pendingInvite = undefined
+}
+
+function activateInvite(args: string[]): void {
+  pendingInvite = invitationFromArgs(args) ?? pendingInvite
+  if (!mainWindow && updates) createMainWindow()
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.show()
+  mainWindow?.focus()
+  deliverInvite()
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, args) => activateInvite(args))
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    activateInvite([url])
+  })
+  ipcMain.on('invite:ready', (event) => {
+    if (event.senderFrame !== mainWindow?.webContents.mainFrame) return
+    listening = true
+    deliverInvite()
+  })
+  void app.whenReady().then(startDesktop).catch((error: unknown) => {
+    console.error('[error] desktop.startup.failed', error)
+    void reportDesktopError('desktop.startup.failed', error).finally(() => app.exit(1))
+  })
+}
+
+function startDesktop(): void {
   void initializeDesktopTelemetry(app.getVersion())
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
@@ -128,10 +167,7 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
-}).catch((error: unknown) => {
-  console.error('[error] desktop.startup.failed', error)
-  void reportDesktopError('desktop.startup.failed', error).finally(() => app.exit(1))
-})
+}
 
 process.on('uncaughtException', (error) => {
   console.error('[error] desktop.uncaught', error)

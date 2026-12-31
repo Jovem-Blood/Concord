@@ -28,3 +28,10 @@ const updateAPI: UpdateAPI = Object.freeze({
   },
 })
 contextBridge.exposeInMainWorld('updateAPI', updateAPI)
+
+contextBridge.exposeInMainWorld('onInvite', (listener: (code: string) => void) => {
+  const handler = (_event: Electron.IpcRendererEvent, code: string) => listener(code)
+  ipcRenderer.on('invite:open', handler)
+  ipcRenderer.send('invite:ready')
+  return () => { ipcRenderer.removeListener('invite:open', handler) }
+})

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- Open Concord invites with `concord://ABCD2345` on Windows, integrated Linux
+  AppImages and Android. The running app receives new invites without ending calls.
+- HTTPS invites offer an app shortcut on the web and support Android App Links
+  for concord.opeixoto.com with the signed APK.
+- Updated the Socket.IO transport dependency ws to 8.23.4 and Node 24 Docker images.
+
 ## 1.4.0
 
 - Android V1 RC1 can broadcast the phone screen to desktop and web rooms

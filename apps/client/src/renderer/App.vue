@@ -232,6 +232,7 @@ async function joinRoom(roomCode: string): Promise<void> {
     logClient('error', 'room.join.failed', { error, code: 'ROOM_TOKEN_FAILED' })
     roomState.value = 'error'
     errorMessage.value = getErrorMessage(error)
+    if (nextInvite) openInvite(nextInvite)
   }
 }
 
@@ -241,6 +242,22 @@ function createRoom(): void {
 
 function enterRoom(): void {
   void joinRoom(roomCodeInput.value)
+}
+
+let nextInvite = ''
+let unsubscribeInvite: (() => void) | undefined
+
+function openInvite(code: string): void {
+  if (currentRoomCode.value === code) return
+  if (currentRoomCode.value || roomState.value === 'joining') {
+    nextInvite = code
+    notify(`Convite para ${code} recebido. Saia da sala atual para abrir.`)
+    return
+  }
+  nextInvite = ''
+  roomCodeInput.value = code
+  errorMessage.value = ''
+  void router.replace('/' + code)
 }
 
 async function leaveRoom(): Promise<void> {
@@ -257,7 +274,9 @@ async function leaveRoom(): Promise<void> {
   shares.value = []
   errorMessage.value = ''
   shareNotice.value = ''
-  await router.replace('/')
+  const invite = nextInvite
+  nextInvite = ''
+  await router.replace('/' + invite)
 }
 async function toggleChat(): Promise<void> {
   if (!chatOpen.value && document.fullscreenElement) await toggleFullscreen()
@@ -466,6 +485,7 @@ function onPageHide(): void {
 }
 
 onBeforeUnmount(() => {
+  unsubscribeInvite?.()
   gridObserver?.disconnect()
   window.removeEventListener('pagehide', onPageHide)
   window.removeEventListener('keydown', onDiagnosticsShortcut)
@@ -479,6 +499,7 @@ onBeforeUnmount(() => {
 })
 
 onMounted(() => {
+  unsubscribeInvite = window.onInvite?.(openInvite)
   window.addEventListener('pagehide', onPageHide)
   window.addEventListener('keydown', onDiagnosticsShortcut)
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -529,6 +550,11 @@ onMounted(() => {
           Entrar na sala
         </button>
         <button v-else class="button primary full" :disabled="!canSubmit" @click="createRoom" @keydown.enter="createRoom">Criar sala agora</button>
+
+        <a
+          v-if="invitedRoomCode && captureEnvironment === 'web' && publicWebAppUrl.replace(/\/$/, '') === 'https://concord.opeixoto.com'"
+          :href="`concord://${invitedRoomCode}`" class="button secondary full"
+        >Abrir no aplicativo</a>
 
         <div class="divider"><span>{{ invitedRoomCode ? 'Entrar com outro código' : 'Já tem um código?' }}</span></div>
         <div class="join-row">

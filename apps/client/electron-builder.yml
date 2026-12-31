@@ -2,6 +2,10 @@ appId: com.opeixoto.concord
 productName: Concord
 npmRebuild: false
 
+protocols:
+  - name: Concord
+    schemes: [concord]
+
 directories:
   output: out/make/builder
 
@@ -19,6 +23,7 @@ win:
   artifactName: Concord-Setup-${version}-${arch}.${ext}
 
 nsis:
+  include: assets/installer.nsh
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

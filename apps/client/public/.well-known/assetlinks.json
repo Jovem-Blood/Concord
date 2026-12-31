@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.concord.android",
+      "sha256_cert_fingerprints": [
+        "36:7E:A8:88:60:D9:69:85:94:31:F8:BD:62:BC:88:5E:C5:7B:B1:5B:81:14:69:1D:80:2F:04:2B:52:61:89:7E"
+      ]
+    }
+  }
+]

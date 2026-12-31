@@ -84,6 +84,19 @@ Compartilhe uma janela no desktop, amplie o vídeo no Android, gire a tela e enc
 a transmissão. Confira se a voz continua. Saia, confira a remoção no desktop e
 entre novamente pelo código. Teste também a recusa da permissão de microfone.
 
+## Convites
+
+A versão 1.5.0 aceita `concord://ABCD2345` e
+`https://concord.opeixoto.com/ABCD2345`. Confirme o nome e toque em Entrar.
+Durante uma chamada, o último convite para outra sala fica pendente até sair.
+
+A web deve servir [assetlinks.json](../client/public/.well-known/assetlinks.json)
+em `https://concord.opeixoto.com/.well-known/assetlinks.json` com HTTP 200 e
+tipo application/json. Ao trocar a chave, confira o SHA-256 com
+`apksigner verify --print-certs` e atualize o arquivo. No Android 12 ou superior,
+use `adb shell pm verify-app-links --re-verify com.concord.android` e, após a
+verificação, `adb shell pm get-app-links com.concord.android`.
+
 ## APK assinado nas releases
 
 Configure estes quatro secrets do GitHub Actions no repositório.

@@ -11,6 +11,15 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class ProtocolTest {
+    @Test fun incomingLinks() {
+        assertEquals("ABCD2345", inviteCode("$DEFAULT_HOST/abcd2345/?ref=chat"))
+        assertEquals(Destination(DEFAULT_HOST, "ABCD2345"), destination("concord://abcd2345", "https://example.org"))
+        for (bad in listOf("https://example.org/ABCD2345", "$DEFAULT_HOST/ABCD2345/x",
+            "concord://user@ABCD2345", "concord://ABCD1234", "concord://ABCD2345:80")) {
+            assertNull(inviteCode(bad))
+        }
+    }
+
     @Test fun codesAndInvites() {
         val target = Destination("https://example.org:8443", "ABCD2345")
         assertEquals(target, destination(" abcd-2345 ", target.server))

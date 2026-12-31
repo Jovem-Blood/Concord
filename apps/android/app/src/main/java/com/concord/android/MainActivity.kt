@@ -3,6 +3,7 @@ package com.concord.android
 import android.Manifest.permission.RECORD_AUDIO
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.content.Intent
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -40,8 +41,33 @@ import androidx.compose.ui.graphics.StrokeJoin
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<RoomModel>()
+    private var pendingInvite by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveInvite(intent)
+    }
+
+    private fun receiveInvite(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val code = inviteCode(intent.dataString.orEmpty()) ?: return
+        if (model.room?.target != Destination(DEFAULT_HOST, code)) {
+            pendingInvite = code
+            if (model.room != null) android.widget.Toast.makeText(this,
+                "Convite para $code recebido. Saia da sala atual para abrir.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingInvite", pendingInvite)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receiveInvite(intent)
+        else pendingInvite = savedInstanceState.getString("pendingInvite")
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -56,7 +82,9 @@ class MainActivity : ComponentActivity() {
                         contentAlignment = Alignment.Center) {
                         val room = model.room
                         val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                        if (room == null) holder.SaveableStateProvider("join") { Join(model) }
+                        if (room == null) holder.SaveableStateProvider("join") {
+                            Join(model, pendingInvite) { pendingInvite = null }
+                        }
                         else key(room) { Call(room) { model.leave() } }
                     }
                 }
@@ -66,13 +94,22 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Join(model: RoomModel) {
+private fun Join(model: RoomModel, invite: String?, consumed: () -> Unit) {
     val context = LocalContext.current
     val profile = remember { context.getSharedPreferences("profile", 0) }
     var name by rememberSaveable { mutableStateOf(profile.getString("name", "").orEmpty()) }
     var input by rememberSaveable { mutableStateOf("") }
     var host by rememberSaveable { mutableStateOf(DEFAULT_HOST) }
     var edit by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(invite) {
+        if (invite != null) {
+            input = invite
+            host = DEFAULT_HOST
+            edit = false
+            model.error = ""
+            consumed()
+        }
+    }
     val target = remember(input, host) { runCatching { destination(input, host) }.getOrNull() }
     Column(Modifier.safeDrawingPadding().imePadding().widthIn(max = 480.dp)
         .verticalScroll(rememberScrollState()).padding(24.dp),

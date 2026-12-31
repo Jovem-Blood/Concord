@@ -25,7 +25,16 @@ fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
 data class Destination(val server: String, val code: String)
 
+private val appLink = Regex(
+    """(?:https://concord[.]opeixoto[.]com/|concord://)([a-zA-Z2-9]{8,12})/?(?:[?#].*)?""",
+    RegexOption.IGNORE_CASE
+)
+
+fun inviteCode(link: String): String? = appLink.matchEntire(link)?.groupValues?.get(1)
+    ?.uppercase()?.takeIf { it.matches(Regex("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8,12}")) }
+
 fun destination(input: String, server: String): Destination {
+    inviteCode(input.trim())?.let { return Destination(DEFAULT_HOST, it) }
     val invite = input.trim().takeIf { "://" in it }?.toHttpUrl()
     val url = invite ?: server.trim().toHttpUrl()
     require(url.isHttps || (BuildConfig.DEBUG && url.host == "127.0.0.1"))
